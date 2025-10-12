@@ -23,4 +23,4 @@ jest-test-results.json
 
 # Optional: if using IDEs
 # .vscode/
-.idea/
+# .idea/
