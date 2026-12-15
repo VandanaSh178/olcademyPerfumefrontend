@@ -187,113 +187,84 @@ export const CartProvider = ({ children }) => {
   };
 
   const addToCart = async (product) => {
-    try {
-      // Validate required fields
-      if (
-        product?.id == null ||
-        !String(product.name || '').trim() ||
-        product.price == null ||
-        !Number.isFinite(Number(product.price)) ||
-        Number(product.price) < 0 ||
-        !product.image
-      ) {
-        toast.error('Product details are incomplete or invalid');
-        return false;
-      }
+    // Validate before attempting either the API or localStorage fallback.
+    if (
+      product?.id == null ||
+      !String(product.name || '').trim() ||
+      product.price == null ||
+      !Number.isFinite(Number(product.price)) ||
+      Number(product.price) < 0 ||
+      !product.image
+    ) {
+      toast.error('Product details are incomplete or invalid');
+      return false;
+    }
 
-      const requestedQuantity = product.quantity ?? 1;
-      if (!Number.isInteger(Number(requestedQuantity)) || Number(requestedQuantity) < 1) {
-        toast.error('Quantity must be a positive whole number');
-        return false;
-      }
+    const requestedQuantity = Number(product.quantity ?? 1);
+    if (!Number.isInteger(requestedQuantity) || requestedQuantity < 1) {
+      toast.error('Quantity must be a positive whole number');
+      return false;
+    }
 
-      // Check if product already exists in cart
-      const exists = cartItems.find(item => item.id === product.id && item.selectedSize === product.selectedSize);
-      if (exists) {
-        toast.error(`${product.name} (${product.selectedSize || 'Default'}) is already in your cart!`);
-        return false;
-      }
+    const exists = cartItems.find(
+      item => item.id === product.id && item.selectedSize === (product.selectedSize || null)
+    );
+    if (exists) {
+      toast.error(`${product.name} (${product.selectedSize || 'Default'}) is already in your cart!`);
+      return false;
+    }
 
-      const newItem = {
-        id: product.id,
-        name: product.name,
-        price: product.price,
-        image: product.image,
-        quantity: Number(requestedQuantity),
-        selectedSize: product.selectedSize || null,
-        personalization: product.personalization || null,
-        brand: product.brand || '',
-        sku: product.sku || '',
-        availableStock: 10, // Default for demo - in production fetch real stock
-        outOfStock: false,
-        exceedsStock: false
-      };
+    const newItem = {
+      id: product.id,
+      name: product.name,
+      price: Number(product.price),
+      image: product.image,
+      quantity: requestedQuantity,
+      selectedSize: product.selectedSize || null,
+      personalization: product.personalization || null,
+      brand: product.brand || '',
+      sku: product.sku || '',
+      availableStock: 10,
+      outOfStock: false,
+      exceedsStock: false
+    };
 
-      if (user && token) {
-        // Try to add to database
-        try {
-          setLoading(true);
-          const response = await axios.post(`${CART_API_BASE}/add`, {
-            id: product.id,
-            name: product.name,
-            price: product.price,
-            image: product.image,
-            quantity: Number(requestedQuantity),
-            selectedSize: product.selectedSize || null,
-            personalization: product.personalization || null,
-            brand: product.brand || '',
-            sku: product.sku || ''
-          });
-          if (response.data.success) {
-            setCartItems(response.data.cartItems || []);
-            toast.success(`${product.name} added to cart`);
-            return true;
-          }
-        } catch (apiError) {
-          console.warn('Cart API not available, using localStorage only');
-          // Fall back to localStorage
-          const updatedCart = [...cartItems, newItem];
-          setCartItems(updatedCart);
+    if (user && token) {
+      setLoading(true);
+      try {
+        const response = await axios.post(`${CART_API_BASE}/add`, {
+          id: newItem.id,
+          name: newItem.name,
+          price: newItem.price,
+          image: newItem.image,
+          quantity: newItem.quantity,
+          selectedSize: newItem.selectedSize,
+          personalization: newItem.personalization,
+          brand: newItem.brand,
+          sku: newItem.sku
+        });
+
+        if (response.data?.success) {
+          setCartItems(response.data.cartItems || []);
           toast.success(`${product.name} added to cart`);
           return true;
         }
-      } else {
-        // Add to localStorage for non-authenticated users
-        const updatedCart = [...cartItems, newItem];
-        setCartItems(updatedCart);
-        toast.success(`${product.name} added to cart`);
-        return true;
-      }
-    } catch (error) {
-      console.error('Add to cart error:', error);
-      // Always fall back to localStorage
-      try {
-        const newItem = {
-          id: product.id,
-          name: product.name,
-          price: product.price,
-          image: product.image,
-          quantity: Number(requestedQuantity),
-          selectedSize: product.selectedSize || null,
-          personalization: product.personalization || null,
-          brand: product.brand || '',
-          sku: product.sku || '',
-          availableStock: 10,
-          outOfStock: false,
-          exceedsStock: false
-        };
-        const updatedCart = [...cartItems, newItem];
-        setCartItems(updatedCart);
-        toast.success(`${product.name} added to cart`);
-        return true;
-      } catch (localError) {
-        console.error('Failed to add to local cart:', localError);
-        toast.error('Failed to add item to cart');
+
+        toast.error(response.data?.message || 'Unable to add item to cart');
         return false;
+      } catch (apiError) {
+        console.warn('Cart API unavailable; saving item locally', apiError);
+        setCartItems(currentItems => [...currentItems, newItem]);
+        toast.success(`${product.name} added to cart`);
+        return true;
+      } finally {
+        setLoading(false);
       }
-    } finally {
-      setLoading(false);
     }
+
+    setCartItems(currentItems => [...currentItems, newItem]);
+    toast.success(`${product.name} added to cart`);
+    return true;
   };
 
   const removeFromCart = async (id) => {
