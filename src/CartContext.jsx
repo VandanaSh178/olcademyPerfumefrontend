@@ -189,8 +189,22 @@ export const CartProvider = ({ children }) => {
   const addToCart = async (product) => {
     try {
       // Validate required fields
-      if (!product.id || !product.name || !product.price || !product.image) {
-        throw new Error('All required product fields (id, name, price, image) must be provided');
+      if (
+        product?.id == null ||
+        !String(product.name || '').trim() ||
+        product.price == null ||
+        !Number.isFinite(Number(product.price)) ||
+        Number(product.price) < 0 ||
+        !product.image
+      ) {
+        toast.error('Product details are incomplete or invalid');
+        return false;
+      }
+
+      const requestedQuantity = product.quantity ?? 1;
+      if (!Number.isInteger(Number(requestedQuantity)) || Number(requestedQuantity) < 1) {
+        toast.error('Quantity must be a positive whole number');
+        return false;
       }
 
       // Check if product already exists in cart
@@ -205,7 +219,7 @@ export const CartProvider = ({ children }) => {
         name: product.name,
         price: product.price,
         image: product.image,
-        quantity: product.quantity || 1,
+        quantity: Number(requestedQuantity),
         selectedSize: product.selectedSize || null,
         personalization: product.personalization || null,
         brand: product.brand || '',
@@ -224,7 +238,7 @@ export const CartProvider = ({ children }) => {
             name: product.name,
             price: product.price,
             image: product.image,
-            quantity: product.quantity || 1,
+            quantity: Number(requestedQuantity),
             selectedSize: product.selectedSize || null,
             personalization: product.personalization || null,
             brand: product.brand || '',
@@ -259,7 +273,7 @@ export const CartProvider = ({ children }) => {
           name: product.name,
           price: product.price,
           image: product.image,
-          quantity: product.quantity || 1,
+          quantity: Number(requestedQuantity),
           selectedSize: product.selectedSize || null,
           personalization: product.personalization || null,
           brand: product.brand || '',
@@ -340,7 +354,11 @@ export const CartProvider = ({ children }) => {
   };
 
   const updateQuantity = async (id, quantity) => {
-    if (quantity < 1) return;
+    if (!Number.isInteger(Number(quantity)) || Number(quantity) < 1) {
+      toast.error('Quantity must be a positive whole number');
+      return;
+    }
+    quantity = Number(quantity);
     
     try {
       if (user && token) {
